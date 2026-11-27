@@ -8,6 +8,7 @@ import { fetchInstagramCreator, instagramConfigFromEnv } from "./instagram";
 import { countFetchesSince, findCreator, loadSettings, saveFetchedCreator } from "./repository";
 import { fetchTikTokCreator, withApify } from "./tiktok";
 import { fetchYouTubeCreator, youtubeKeyFromEnv } from "./youtube";
+import { fillInstagramReelViews } from "./instagram-views";
 
 export type LookupOutcome = { status: "existing" | "added" | "refreshed"; creator: Creator };
 
@@ -17,7 +18,8 @@ export async function fetchFromPlatform(platform: Platform, handleOrId: string, 
   if (platform === "tiktok") return withApify((token) => fetchTikTokCreator(handleOrId, token));
   if (platform === "instagram") {
     const config = instagramConfigFromEnv();
-    return withRetry(() => fetchInstagramCreator(handleOrId, config), attempts);
+    // Reels Instagram sent without views (some accounts hide them) are read through Apify instead.
+    return fillInstagramReelViews(await withRetry(() => fetchInstagramCreator(handleOrId, config), attempts));
   }
   const key = youtubeKeyFromEnv();
   return withRetry(() => fetchYouTubeCreator(handleOrId, key), attempts);
@@ -28,13 +30,7 @@ export async function fetchFromPlatform(platform: Platform, handleOrId: string, 
  * interval come straight from the database (saving API allowance); everyone
  * else is fetched from the API and saved.
  */
-export async function lookupCreator(
-  db: SupabaseClient,
-  platform: Platform,
-  handle: string,
-  userId: string | null,
-  force = false,
-): Promise<LookupOutcome> {
+export async function lookupCreator(db: SupabaseClient, platform: Platform, handle: string, userId: string | null, force = false): Promise<LookupOutcome> {
   if (!handle) throw new LookupError("not_found", "Type a handle first.");
   const settings = await loadSettings(db);
   const saved = await findCreator(db, platform, handle);
@@ -68,7 +64,9 @@ export async function assertTikTokAllowance(db: SupabaseClient, now = new Date()
 
 export function errorResponse(e: unknown): Response {
   if (e instanceof LookupError) {
-    const status = { not_found: 404, not_professional: 404, hidden_subscribers: 422, rate_limited: 429, quota: 429, auth: 502, config: 503, upstream: 502 }[e.code];
+    const status = { not_found: 404, not_professional: 404, hidden_subscribers: 422, rate_limited: 429, quota: 429, auth: 502, config: 503, upstream: 502 }[
+      e.code
+    ];
     return Response.json({ error: e.message, code: e.code, retryAfterSeconds: e.retryAfterSeconds ?? null }, { status });
   }
   if (/creators_platform_check/.test(String((e as { message?: string })?.message))) {
