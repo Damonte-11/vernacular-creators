@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CreatorCard } from "@/components/creators/card";
@@ -78,7 +79,7 @@ export default function CreatorsPage() {
     if (!IS_LIVE) return;
     setAsking(true);
     try {
-      const res = await fetch("/api/creators/understand", {
+      const res = await fetch(withBase("/api/creators/understand"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ q, niches, cities }),

@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { buttonClass, cx } from "@/components/ui";
@@ -251,7 +252,7 @@ export function VerdictDrawer({
           )}
           <button
             onClick={() => {
-              void navigator.clipboard?.writeText(`${location.origin}/creators/${p.id}`).catch(() => undefined);
+              void navigator.clipboard?.writeText(`${location.origin}${withBase(`/creators/${p.id}`)}`).catch(() => undefined);
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}

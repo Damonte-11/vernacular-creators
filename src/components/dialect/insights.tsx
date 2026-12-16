@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useEffect, useMemo, useState } from "react";
 import { bestDay, consistency, topPosts, whatWorks, type Finding } from "@/lib/dialect-insights";
 import { countedEngagements, countedViews, FORMAT_LABEL, monthName, platformLabel, type DialectPlatform, type DialectProject } from "@/lib/dialect";
@@ -41,7 +42,7 @@ function Working({ p, findings }: { p: DialectProject; findings: Finding[] }) {
     setWords(written.get(key) ?? null);
     if (!IS_LIVE || !findings.length || written.has(key)) return;
     let live = true;
-    fetch("/api/dialect/insights", {
+    fetch(withBase("/api/dialect/insights"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ brand: p.brand, findings: findings.map(({ kind, title, detail }) => ({ kind, title, detail })) }),

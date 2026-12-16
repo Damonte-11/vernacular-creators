@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useEffect, useState } from "react";
 import { actions } from "@/lib/data/store";
 import { formatDate } from "@/lib/format";
@@ -30,7 +31,7 @@ export function SheetView({ p }: { p: Project }) {
 
   useEffect(() => {
     if (!IS_LIVE) return setInfo({ serviceEmail: null, ai: false });
-    fetch(`/api/projects/${p.id}/sheet`)
+    fetch(withBase(`/api/projects/${p.id}/sheet`))
       .then((r) => r.json())
       .then((b) => setInfo({ serviceEmail: b.serviceEmail ?? null, ai: !!b.ai, aiName: b.aiName ?? null, aiProblem: b.aiProblem ?? null }))
       .catch(() => setInfo({ serviceEmail: null, ai: false }));
@@ -44,7 +45,7 @@ export function SheetView({ p }: { p: Project }) {
       token = (await actions.sheetAgent(p.id, { action: "hook" })).token;
       setBusy(null);
     }
-    if (token) setScript(sheetScript(window.location.origin, token, p.name));
+    if (token) setScript(sheetScript(window.location.origin + withBase(""), token, p.name));
   }
 
   async function run(label: string, req: Parameters<typeof actions.sheetAgent>[1]) {

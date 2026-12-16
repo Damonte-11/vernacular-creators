@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { actions, useAppState } from "@/lib/data/store";
@@ -93,7 +94,7 @@ export function ProfileDrawer({
           </button>
           <button
             onClick={() => {
-              void navigator.clipboard?.writeText(`${location.origin}/creators/${v.id}`).catch(() => undefined);
+              void navigator.clipboard?.writeText(`${location.origin}${withBase(`/creators/${v.id}`)}`).catch(() => undefined);
               setCopied(true);
               setTimeout(() => setCopied(false), 1500);
             }}

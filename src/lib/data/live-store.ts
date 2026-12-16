@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 /**
  * Live mode: everything is stored in Supabase and shared by the whole team.
  * Changes show straight away in this browser and are saved in the background;
@@ -369,7 +370,7 @@ export const liveBackend: Backend = {
       }));
       // A spelling from the sheet the team just matched: the agent remembers it.
       if (confirming && post?.sheetLabel) {
-        void fetch(`/api/projects/${projectId}/sheet`, {
+        void fetch(withBase(`/api/projects/${projectId}/sheet`), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "learn", label: post.sheetLabel, creatorId: patch.creatorId }),
@@ -433,7 +434,7 @@ export const liveBackend: Backend = {
       if (doc?.filePath) await db().storage.from("project-documents").remove([doc.filePath]);
     },
     async sheetAgent(projectId, request) {
-      const res = await fetch(`/api/projects/${projectId}/sheet`, {
+      const res = await fetch(withBase(`/api/projects/${projectId}/sheet`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
@@ -446,7 +447,7 @@ export const liveBackend: Backend = {
     },
     async generateReport(projectId, onProgress) {
       const post = async (path: string, body: object) => {
-        const res = await fetch(`/api/projects/${projectId}/${path}`, {
+        const res = await fetch(withBase(`/api/projects/${projectId}/${path}`), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
@@ -519,7 +520,7 @@ export const liveBackend: Backend = {
       return found;
     },
     async checkPostNumbers(projectId) {
-      const res = await fetch(`/api/projects/${projectId}/check`, { method: "POST" });
+      const res = await fetch(withBase(`/api/projects/${projectId}/check`), { method: "POST" });
       const body = (await res.json().catch(() => ({}))) as { checked?: number; problems?: number; waiting?: number; notes?: string[]; error?: string };
       if (!res.ok) return body.error ?? "The check didn't run. Please try again.";
       const { data, error } = await db().from("projects").select(PROJECT_SELECT).eq("id", projectId).single<ProjectRow>();

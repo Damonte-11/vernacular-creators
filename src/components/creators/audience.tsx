@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useState } from "react";
 import { formatDate } from "@/lib/format";
 import { IS_LIVE } from "@/lib/supabase/config";
@@ -36,7 +37,7 @@ export function AudiencePanel({ creator }: { creator: Creator }) {
     if (a && !window.confirm(`Read their comments again?${paid ? " This uses Apify credit." : ""}`)) return;
     setBusy(true);
     setProblem(null);
-    const res = await fetch(`/api/creators/${encodeURIComponent(creator.id)}/audience`, { method: "POST" }).catch(() => null);
+    const res = await fetch(withBase(`/api/creators/${encodeURIComponent(creator.id)}/audience`), { method: "POST" }).catch(() => null);
     const body = (await res?.json().catch(() => ({}))) as { audience?: AudienceSignals; error?: string } | undefined;
     setBusy(false);
     if (res?.ok && body?.audience) setA(body.audience);

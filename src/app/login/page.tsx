@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Wordmark } from "@/components/logo";
@@ -26,7 +27,7 @@ function LoginForm() {
   async function signInWithGoogle() {
     setGoogleBusy(true);
     setError(null);
-    const callback = new URL("/auth/callback", window.location.origin);
+    const callback = new URL(withBase("/auth/callback"), window.location.origin);
     const next = params.get("next");
     if (next) callback.searchParams.set("next", next);
     const { error } = await supabaseBrowser().auth.signInWithOAuth({

@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import type { Creator, Platform } from "../types";
 import { IS_LIVE } from "../supabase/config";
 import { simulateLookup } from "@/sample-data/creators";
@@ -24,7 +25,7 @@ export async function lookupCreator(platform: Platform, input: string, existing:
 
   if (IS_LIVE) {
     try {
-      const res = await fetch("/api/creators/lookup", {
+      const res = await fetch(withBase("/api/creators/lookup"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ platform, handle }),
@@ -50,7 +51,7 @@ export async function lookupCreator(platform: Platform, input: string, existing:
 /** Live mode: fetch fresh data for one creator now. */
 export async function refreshCreator(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const res = await fetch(`/api/creators/${encodeURIComponent(id)}/refresh`, { method: "POST" });
+    const res = await fetch(withBase(`/api/creators/${encodeURIComponent(id)}/refresh`), { method: "POST" });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: body.error ?? `Refresh failed (${res.status}).` };
     actions.upsertCreator(body.creator);

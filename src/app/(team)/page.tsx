@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { TOP_CREATORS_MIN_FOLLOWERS } from "@config/app";
@@ -138,7 +139,7 @@ export default function HomePage() {
                 i={i}
                 inCompare={false}
                 onOpen={() => setOpenId(v.id)}
-                onLike={() => (window.location.href = `/creators?q=${encodeURIComponent(v.niche ?? "")}`)}
+                onLike={() => (window.location.href = withBase(`/creators?q=${encodeURIComponent(v.niche ?? "")}`))}
               />
             ))}
           </div>

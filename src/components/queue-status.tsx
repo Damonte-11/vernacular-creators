@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { useState } from "react";
 import { useQueueStatus } from "@/lib/data/queue";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -24,7 +25,7 @@ export function QueueStatusCard({ listId, hideWhenEmpty, className }: { listId?:
     setRunning(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/queue/run", { method: "POST" });
+      const res = await fetch(withBase("/api/queue/run"), { method: "POST" });
       const body = await res.json().catch(() => ({}));
       setMessage(res.ok ? `Done ${body.done}, failed ${body.failed}, ${body.waiting} still waiting.${body.stopped ? ` ${body.stopped}.` : ""}` : (body.error ?? "The run failed."));
     } catch {

@@ -63,8 +63,8 @@ The team can sign in with their Google account instead of a password. It stays i
 **In Supabase:**
 7. **Authentication** → **Sign In / Providers** → **Google**: switch it **on**, paste the Client ID and Client secret, and click **Save**.
 8. **Authentication** → **URL Configuration**:
-   - **Site URL:** `https://vernacular-creators.vercel.app`
-   - **Redirect URLs** → **Add URL**: `https://vernacular-creators.vercel.app/**`, and for preview links also `https://*-damonte.vercel.app/**`. Save.
+   - **Site URL:** `https://www.vernacularltd.com/creators`
+   - **Redirect URLs** → **Add URL**: `https://www.vernacularltd.com/creators/**`, `https://vernacular-creators.vercel.app/creators/**`, and for preview links also `https://*-damonte.vercel.app/creators/**`. Save.
 
 Then click **Sign in with Google** on the sign-in page. If it says the account isn't on the team, that Google email hasn't been added in 1.4.
 
@@ -203,7 +203,7 @@ select cron.schedule(
   '7 * * * *',
   $$
   select net.http_get(
-    url := 'https://vernacular-creators.vercel.app/api/cron/queue',
+    url := 'https://vernacular-creators.vercel.app/creators/api/cron/queue',
     headers := jsonb_build_object('Authorization', 'Bearer PASTE_YOUR_CRON_SECRET_HERE'),
     timeout_milliseconds := 300000
   );
@@ -248,7 +248,7 @@ Each project can be connected to the Google Sheet the team logs links in. Every 
 
 **Connecting a sheet (no Google Cloud setup):** on the project's **Sheet** tab, click **Get the sheet script** and follow the steps shown: paste it into the sheet's **Extensions → Apps Script**, save, pick **connect** and click **Run**, then allow it. The script sends the sheet's rows to the app every hour and writes back the numbers. The sheet adds a **Vernacular → Sync now** menu. Each project's script has its own private code; making a new one switches the old one off.
 
-The sheet has to reach the live address (vernacular-creators.vercel.app). Preview deployments are behind Vercel's login, so the script can't reach them.
+The sheet has to reach the live address (www.vernacularltd.com/creators). Scripts made before the move still post to vernacular-creators.vercel.app/api/sheet-hook, which `vercel.json` keeps working. Preview deployments are behind Vercel's login, so the script can't reach them.
 
 **Optional: a backup Apify account.** Add **`APIFY_TOKEN_BACKUP`** in Vercel with another Apify account's API token (for example the company's). The app uses `APIFY_TOKEN` first and switches to the backup only when Apify says the main account's credit is used up. The app's own monthly caps (TikTok lookups, post checks) still apply across both.
 

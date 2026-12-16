@@ -1,6 +1,9 @@
 {
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/creators/api/:path*" }
+  ],
   "crons": [
-    { "path": "/api/cron/discover", "schedule": "0 3 * * *" },
-    { "path": "/api/cron/refresh", "schedule": "0 4 * * *" }
+    { "path": "/creators/api/cron/discover", "schedule": "0 3 * * *" },
+    { "path": "/creators/api/cron/refresh", "schedule": "0 4 * * *" }
   ]
 }

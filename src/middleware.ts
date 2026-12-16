@@ -37,5 +37,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|icon.svg|favicon.ico).*)"],
+  // "/" on its own too: under the /creators base path the pattern below misses the bare home page.
+  matcher: ["/", "/((?!_next/static|_next/image|icon.svg|favicon.ico).*)"],
 };

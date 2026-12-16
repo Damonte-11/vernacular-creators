@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 /**
  * Dialect projects in the browser. Live mode reads and saves them in the
  * shared database; demo mode keeps the made-up sample brand in memory.
@@ -139,7 +140,7 @@ export const dialectActions = {
       .single<DialectPostRow>();
     if (error || !data) return `Couldn't log the post: ${message(error)}`;
     setProject(projectId, (x) => ({ ...x, posts: [...x.posts, dialectPostFromRow(data)] }));
-    void fetch(`/api/dialect/${projectId}/read`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId: data.id }) })
+    void fetch(withBase(`/api/dialect/${projectId}/read`), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId: data.id }) })
       .then(() => reloadOne(projectId))
       .catch(() => undefined);
     return null;
@@ -158,7 +159,7 @@ export const dialectActions = {
   /** Read every post of this month (and anything never read) now. */
   async readNow(projectId: string): Promise<string> {
     if (!IS_LIVE) return "Demo: the live app reads the latest numbers from Instagram, TikTok, X and YouTube.";
-    const res = await fetch(`/api/dialect/${projectId}/read`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const res = await fetch(withBase(`/api/dialect/${projectId}/read`), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
     await reloadOne(projectId);
     return res.ok ? (body.message ?? "Done.") : (body.error ?? "Reading didn't finish. Please try again.");

@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
@@ -136,7 +137,7 @@ export default function DiscoveredPage() {
     setRunning(true);
     setRunResult(null);
     try {
-      const res = await fetch("/api/discovery/run", { method: "POST" });
+      const res = await fetch(withBase("/api/discovery/run"), { method: "POST" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) setRunResult(body.error ?? `The run failed (${res.status}).`);
       else
@@ -157,7 +158,7 @@ export default function DiscoveredPage() {
         setRows((r) => r?.map((c) => (c.id === id ? { ...c, status: action === "add" ? "added" : "ignored", decided_at: new Date().toISOString() } : c)) ?? r);
         continue;
       }
-      const res = await fetch(`/api/discovery/candidates/${id}`, {
+      const res = await fetch(withBase(`/api/discovery/candidates/${id}`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),

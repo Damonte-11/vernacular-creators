@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -234,7 +235,7 @@ function AccountBox() {
         onClick={async () => {
           await clearCache();
           await supabaseBrowser().auth.signOut();
-          window.location.href = "/login";
+          window.location.href = withBase("/login");
         }}
       >
         Sign out

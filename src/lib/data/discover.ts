@@ -1,4 +1,5 @@
 "use client";
+import { withBase } from "@/lib/base-path";
 import { discoveryPlan, type DiscoveryResult } from "../discover";
 import { handleKey } from "../people";
 import { IS_LIVE } from "../supabase/config";
@@ -14,7 +15,7 @@ import { NOW } from "./creators";
 export async function discoverAccounts(creator: Creator, all: Creator[]): Promise<{ results: DiscoveryResult[] } | { error: string }> {
   if (IS_LIVE) {
     try {
-      const res = await fetch(`/api/creators/${encodeURIComponent(creator.id)}/discover`, { method: "POST" });
+      const res = await fetch(withBase(`/api/creators/${encodeURIComponent(creator.id)}/discover`), { method: "POST" });
       const body = await res.json().catch(() => ({}));
       return res.ok ? { results: body.results ?? [] } : { error: body.error ?? `Search failed (${res.status}).` };
     } catch {
