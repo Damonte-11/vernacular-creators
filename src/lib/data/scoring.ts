@@ -79,13 +79,14 @@ export function startFromSaved(creators: Creator[], settings: Settings, results:
 
 /**
  * Score a list ahead of showing it, in short slices so the page keeps responding. Creators already scored on this
- * visit are skipped; scores from the saved copy are worked out again. Nothing changes on screen until all are done.
+ * visit are skipped; scores from the saved copy are worked out again unless `trustCopy`. Nothing changes on screen
+ * until all are done.
  */
-export async function scoreAhead(creators: Creator[], settings: Settings, results: CampaignResult[]): Promise<void> {
+export async function scoreAhead(creators: Creator[], settings: Settings, results: CampaignResult[], trustCopy = false): Promise<void> {
   const began = basis;
   const b = basisFor(creators, settings, results);
   const same = sameBasis(began, b);
-  const todo = creators.filter((c) => !same || fromCopy.has(c) || !finishedView(c));
+  const todo = creators.filter((c) => !same || (!trustCopy && fromCopy.has(c)) || !finishedView(c));
   const done: CreatorView[] = [];
   await inSlices(todo, (c) => {
     done.push(creatorView(analyzeCreator(c, settings, NOW, results, creators), NOW));
@@ -100,7 +101,7 @@ export async function scoreAhead(creators: Creator[], settings: Settings, result
     perCreator.set(v.a.creator, v.a);
     rememberView(v);
   }
-  fromCopy = new WeakSet();
+  if (!trustCopy) fromCopy = new WeakSet();
   last = null;
 }
 

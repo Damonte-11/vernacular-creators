@@ -115,10 +115,12 @@ describe("live store", () => {
 
     followers = 90_000; // one creator grew since
     gate = new Promise((r) => (releaseCreators = r));
-    const second = await start();
-    await vi.waitFor(() => expect(second.getSnapshot().stale).toBe(true));
+    vi.resetModules();
     const analyze = await import("@/lib/analyze");
     const spy = vi.spyOn(analyze, "analyzeCreator");
+    const { liveBackend: second } = await import("@/lib/data/live-store");
+    second.subscribe(() => undefined);
+    await vi.waitFor(() => expect(second.getSnapshot().stale).toBe(true));
     const { analysesFor } = await import("@/lib/data/scoring");
     const copy = second.getSnapshot();
     expect(analysesFor(copy.creators, copy.settings, copy.campaignResults).map((a) => a.score.total)).toEqual(totals);

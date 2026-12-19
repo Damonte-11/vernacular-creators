@@ -102,7 +102,8 @@ async function showSaved(userId: string) {
   const { creators: parts, build, ...rest } = saved;
   const { creators, views } = await unpackCreators(parts);
   startFromSaved(creators, rest.settings, rest.campaignResults, build === BUILD ? views : []);
-  await scoreAhead(creators, rest.settings, rest.campaignResults);
+  // Only those saved without a score; the rest are measured again once the fresh list is in.
+  await scoreAhead(creators, rest.settings, rest.campaignResults, true);
   set({ ...rest, creators, ready: true, creatorsReady: true, stale: true, error: null });
 }
 
