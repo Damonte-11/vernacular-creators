@@ -3,6 +3,8 @@ import { withBase } from "@/lib/base-path";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { actions, useAppState } from "@/lib/data/store";
+import { useFullPosts } from "@/lib/data/use-posts";
+import { isLight } from "@/lib/light-creators";
 import { similar, type CreatorView } from "@/lib/creator-view";
 import { formatNumber, formatPercent } from "@/lib/format";
 import { postNumbers } from "@/lib/projects";
@@ -46,6 +48,7 @@ export function ProfileDrawer({
   onOpen: (id: string) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  useFullPosts([v.a.creator]);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!nav) return;
@@ -210,7 +213,9 @@ export function ProfileDrawer({
               ))}
             </div>
           ) : (
-            <p className="text-[13px] text-white/60">They don&apos;t tag brands or accounts in their recent captions.</p>
+            <p className="text-[13px] text-white/60">
+              {isLight(v.a.creator) ? "Reading their captions…" : "They don\u2019t tag brands or accounts in their recent captions."}
+            </p>
           )}
           <p className="mt-2 text-xs text-white/40">From their recent captions. &ldquo;Paid&rdquo; means the post said #ad, sponsored or paid partnership.</p>
         </Block>

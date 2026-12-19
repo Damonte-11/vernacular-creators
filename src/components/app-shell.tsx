@@ -192,10 +192,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Shows the page once this browser has loaded the data. */
+/** Pages built on the whole creators list. The others open as soon as settings and projects are in. */
+const NEEDS_EVERYONE = ["/leaderboards", "/discovered", "/campaign-results", "/projects/new"];
+
+/** Shows the page once this browser has loaded the data it needs. */
 function Ready({ path, children }: { path: string; children: React.ReactNode }) {
-  const { ready } = useAppState();
-  return ready ? <>{children}</> : <SkeletonFor path={path} />;
+  const { ready, creatorsReady } = useAppState();
+  const everyone = path === "/creators" || NEEDS_EVERYONE.some((p) => path.startsWith(p));
+  return ready && (creatorsReady || !everyone) ? <>{children}</> : <SkeletonFor path={path} />;
 }
 
 function ErrorBanner() {

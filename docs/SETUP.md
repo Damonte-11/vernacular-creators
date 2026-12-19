@@ -233,6 +233,8 @@ When the app gains a feature that needs a database change, there's a new numbere
 - `0012_projects.sql`: Projects (Chorus campaigns): booked creators, post links and their numbers, documents, and a private storage space for uploaded files
 - `0013_post_checks.sql`: automatic post numbers for Projects (remembers when each post was last read)
 - `0014_sheet_agent.sql`: the sheet agent (each project's Google Sheet layout, remembered spellings, and its guesses)
+- `0015` to `0022`: campaign reports, video reviews, Dialect, post covers, audience and video lengths
+- `0023_light_creators.sql`: a light copy of the creators list, so the app opens quickly (read-only; its check must show 0 differences)
 
 ## Automatic post numbers (Projects)
 

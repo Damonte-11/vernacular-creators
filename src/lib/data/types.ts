@@ -22,8 +22,10 @@ export type SheetRequest =
 export type NewProjectDocument = Pick<ProjectDocument, "kind" | "title" | "url">;
 
 export interface AppState {
-  /** False until this browser has loaded the data. */
+  /** False until this browser has loaded the settings, projects and results. */
   ready: boolean;
+  /** False until the creators list is loaded too. Pages that don't need all of it only wait for `ready`. */
+  creatorsReady: boolean;
   /** True while the page shows this browser's saved copy and the database hasn't answered yet. */
   stale?: boolean;
   /** Last problem loading or saving, shown to the team. */
@@ -42,6 +44,8 @@ export interface Actions {
   setPostExcluded(creatorId: string, postId: string, excluded: boolean): Promise<void>;
   /** Put a freshly looked-up creator into the list (replacing an older copy). */
   upsertCreator(creator: Creator): void;
+  /** Load these creators' full posts (captions, links, covers), and the creators themselves if they aren't here yet. */
+  loadPosts(ids: string[]): Promise<void>;
   /** Delete creators from the database (and from every project). */
   removeCreators(ids: string[]): Promise<void>;
   logCampaignResult(result: Omit<CampaignResult, "id" | "loggedAt">): Promise<void>;

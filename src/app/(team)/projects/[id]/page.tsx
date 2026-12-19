@@ -23,7 +23,7 @@ type Tab = "overview" | "creators" | "posts" | "sheet" | "brief" | "documents" |
 export default function ProjectPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { projects, stale } = useAppState();
+  const { projects, stale, creatorsReady } = useAppState();
   const hydrated = useHydrated();
   const creators = useCreators();
   const byId = useMemo(() => new Map(creators.map((c) => [c.id, c])), [creators]);
@@ -41,7 +41,14 @@ export default function ProjectPage() {
     if (t && ["overview", "creators", "posts", "sheet", "brief", "documents", "report"].includes(t)) setTab(t);
   }, []);
 
+  // Ask for just the people on this project, so it opens without waiting for the whole creators list.
+  const people = [...new Set([...(p?.creators ?? []), ...(p?.posts ?? [])].flatMap((x) => (x.creatorId ? [x.creatorId] : [])))].filter((x) => !byId.has(x)).join(",");
+  useEffect(() => {
+    if (people && !creatorsReady) void actions.loadPosts(people.split(","));
+  }, [people, creatorsReady]);
+
   if (!p && (!hydrated || stale)) return <PageSkeleton />;
+  if (people && !creatorsReady) return <PageSkeleton />;
   if (!p)
     return (
       <EmptyState

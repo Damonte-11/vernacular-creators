@@ -11,6 +11,7 @@ import { Icon } from "@/components/icons";
 import { LookupForm } from "@/components/lookup-form";
 import { PaceBar, TONE_TEXT, verdictText } from "@/components/project/summary";
 import { QueueStatusCard } from "@/components/queue-status";
+import { CardSkeleton } from "@/components/skeletons";
 import { buttonClass, cx, EmptyState } from "@/components/ui";
 import { viewsOf, sortViews } from "@/lib/creator-view";
 import { NOW, useAnalyses } from "@/lib/data/creators";
@@ -30,7 +31,7 @@ function greeting(): string {
 export default function HomePage() {
   const analyses = useAnalyses();
   const all = useMemo(() => viewsOf(analyses, NOW), [analyses]);
-  const { projects } = useAppState();
+  const { projects, creatorsReady } = useAppState();
   const dialect = useDialect();
   const today = todayLagos();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -84,13 +85,13 @@ export default function HomePage() {
         </div>
         <dl className="relative mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
           {[
-            [formatFull(all.length), "Creators saved", "/creators", "Browse and filter"],
-            [avgScore === null ? "—" : String(avgScore), "Average score", "/leaderboards", "See the leaderboards"],
-            [formatFull(flagged), "With warning signs", "/creators", "Medium or high flags"],
-            [formatFull(foundThisWeek), "Found this week", "/discovered", "See what discovery found"],
+            [creatorsReady ? formatFull(all.length) : null, "Creators saved", "/creators", "Browse and filter"],
+            [!creatorsReady ? null : avgScore === null ? "—" : String(avgScore), "Average score", "/leaderboards", "See the leaderboards"],
+            [creatorsReady ? formatFull(flagged) : null, "With warning signs", "/creators", "Medium or high flags"],
+            [creatorsReady ? formatFull(foundThisWeek) : null, "Found this week", "/discovered", "See what discovery found"],
           ].map(([n, label, href, hint]) => (
-            <Link key={label} href={href} className="group rounded-xl bg-white/5 p-3 ring-1 ring-white/10 transition-colors hover:bg-white/10">
-              <dd className="text-2xl font-semibold tabular-nums">{n}</dd>
+            <Link key={label} href={href!} className="group rounded-xl bg-white/5 p-3 ring-1 ring-white/10 transition-colors hover:bg-white/10">
+              <dd className="text-2xl font-semibold tabular-nums">{n ?? <span className="bone-dark my-1 block h-6 w-14 rounded-md" aria-label="Loading" />}</dd>
               <dt className="text-xs text-white/70">{label}</dt>
               <p className="mt-0.5 text-[11px] text-white/45 group-hover:text-white/70">{hint} →</p>
             </Link>
@@ -130,7 +131,13 @@ export default function HomePage() {
             Leaderboards <Icon name="back" size={14} className="rotate-180" />
           </Link>
         </div>
-        {top.length ? (
+        {!creatorsReady ? (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3" role="status" aria-label="Loading top creators">
+            {[0, 1, 2, 3].map((i) => (
+              <CardSkeleton key={i} i={i} />
+            ))}
+          </div>
+        ) : top.length ? (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
             {top.map((v, i) => (
               <CreatorCard

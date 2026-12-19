@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { cx, EmptyState } from "@/components/ui";
 import { viewsOf, sortViews, type CreatorView } from "@/lib/creator-view";
 import { NOW, useAnalyses } from "@/lib/data/creators";
+import { useFullPostsWhenSeen } from "@/lib/data/use-posts";
 import { formatNumber, formatPercent } from "@/lib/format";
 import { PLATFORMS, platformName } from "@/lib/platforms";
 import type { Platform } from "@/lib/types";
@@ -151,8 +152,10 @@ export default function LeaderboardsPage() {
 }
 
 function Podium({ v, rank, onOpen }: { v: CreatorView; rank: number; onOpen: () => void }) {
+  const ref = useFullPostsWhenSeen<HTMLLIElement>(v.a.creator);
   return (
     <li
+      ref={ref}
       onClick={onOpen}
       className={cx(
         "cr-rise group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl p-5 transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(23,23,21,.14)]",
@@ -192,8 +195,9 @@ function Podium({ v, rank, onOpen }: { v: CreatorView; rank: number; onOpen: () 
 }
 
 function Row({ v, rank, onOpen }: { v: CreatorView; rank: number; onOpen: () => void }) {
+  const ref = useFullPostsWhenSeen<HTMLLIElement>(v.a.creator);
   return (
-    <li>
+    <li ref={ref}>
       <button
         onClick={onOpen}
         className="group flex w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left ring-1 ring-line transition-shadow duration-150 hover:shadow-[0_8px_24px_rgba(23,23,21,.08)] sm:gap-4"

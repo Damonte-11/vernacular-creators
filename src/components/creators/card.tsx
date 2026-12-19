@@ -1,6 +1,7 @@
 "use client";
 import { formatNumber, formatPercent } from "@/lib/format";
 import type { CreatorView } from "@/lib/creator-view";
+import { useFullPostsWhenSeen } from "@/lib/data/use-posts";
 import { buttonClass, cx } from "../ui";
 import { Avatar, PostCover, ScoreRing, Trend } from "./media";
 
@@ -21,8 +22,10 @@ export function CreatorCard({
   onLike: () => void;
 }) {
   const posts = v.recent.slice(0, 4);
+  const ref = useFullPostsWhenSeen<HTMLElement>(v.a.creator);
   return (
     <article
+      ref={ref}
       className="cr-rise group flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-4 transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(23,23,21,.10)]"
       style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
     >

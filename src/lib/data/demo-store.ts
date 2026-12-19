@@ -55,6 +55,7 @@ function load(): DemoData {
 function toState(d: DemoData, ready: boolean): AppState {
   return {
     ready,
+    creatorsReady: ready,
     error: null,
     creators: [...SAMPLE, ...d.addedCreators].map((c) => {
       const e = d.edits[c.id];
@@ -427,6 +428,7 @@ export const demoBackend: Backend = {
     upsertCreator(creator) {
       set((d) => ({ ...d, addedCreators: [...d.addedCreators.filter((c) => c.id !== creator.id), creator] }));
     },
+    async loadPosts() {}, // samples always have their full posts
     async removeCreators(ids) {
       const gone = new Set(ids);
       // Demo: only creators added in this browser can be removed; the samples stay.

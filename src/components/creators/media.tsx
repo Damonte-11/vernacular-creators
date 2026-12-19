@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { formatNumber } from "@/lib/format";
 import type { CreatorView } from "@/lib/creator-view";
 import type { Post } from "@/lib/types";
+import { isLightPost } from "@/lib/light-creators";
 import { youtubeVideoId } from "@/lib/post-links";
 import { Icon } from "../icons";
 import { cx } from "../ui";
@@ -60,6 +61,8 @@ function coverImage(p: Post): string | null {
 /** A post: its real cover image, or its caption set over a colour when there's no image; numbers on hover. */
 export function PostCover({ post, className, label, big }: { post: Post; className?: string; label?: string; big?: boolean }) {
   const [broken, setBroken] = useState(false);
+  // Cover and caption still on their way.
+  if (isLightPost(post)) return <span className={cx("bone block rounded-lg", className)} aria-hidden />;
   const img = broken ? null : coverImage(post);
   const words =
     post.caption

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { creatorView } from "@/lib/creator-view";
 import { NOW, useAnalyses } from "@/lib/data/creators";
+import { useFullPosts } from "@/lib/data/use-posts";
 import { formatNumber, formatPercent } from "@/lib/format";
 import { chorusLabel, projectPhase, projectTotals, shortDate, todayLagos } from "@/lib/projects";
 import type { Project } from "@/lib/types";
@@ -30,6 +31,8 @@ export function CaseCards({ projects }: { projects: Project[] }) {
   const analyses = useAnalyses();
   const views = useMemo(() => new Map(analyses.map((a) => [a.creator.id, creatorView(a, NOW)])), [analyses]);
   const today = todayLagos();
+  const shown = new Set(projects.filter((p) => projectPhase(p, today) === "finished").flatMap((p) => p.creators.slice(0, 3).map((c) => c.creatorId)));
+  useFullPosts(analyses.filter((a) => shown.has(a.creator.id)).map((a) => a.creator));
   const done = projects.filter((p) => projectPhase(p, today) === "finished").sort((a, b) => b.endDate.localeCompare(a.endDate));
   if (!done.length) return null;
   return (

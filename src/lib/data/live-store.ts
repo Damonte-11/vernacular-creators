@@ -21,14 +21,13 @@ import {
   type SettingsRow,
 } from "../supabase/mappers";
 import { DEFAULT_COMMENT_CAP, emptyBrief, normaliseUrl, todayLagos } from "../projects";
-import type { Project, ProjectPost, Settings } from "../types";
+import type { Creator, Project, ProjectPost, Settings } from "../types";
 import { DEFAULT_SETTINGS, upsertCreators } from "./demo-store";
 import type { AppState, Backend } from "./types";
 import { readCache, writeCache } from "./local-cache";
+import { creatorFromLight, isLight, mergeLight, type LightRow } from "../light-creators";
 
-const EMPTY: AppState = { ready: false, error: null, creators: [], settings: DEFAULT_SETTINGS, campaignResults: [], projects: [] };
-/** Creators are loaded in pages of this size. */
-const PAGE = 500;
+const EMPTY: AppState = { ready: false, creatorsReady: false, error: null, creators: [], settings: DEFAULT_SETTINGS, campaignResults: [], projects: [] };
 
 let state: AppState = EMPTY;
 let loading: Promise<void> | null = null;
@@ -51,20 +50,18 @@ const SYNC_EVERY_MS = 120_000;
  * hourly background import, discovery, the daily refresh or a teammate.
  */
 async function syncCreators() {
-  if (!state.ready || !syncedAt) return;
+  if (!state.creatorsReady || !syncedAt) return;
   const since = syncedAt;
   const startedAt = new Date().toISOString();
-  const changed = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db()
-      .from("creators")
-      .select(CREATOR_SELECT)
-      .or(`created_at.gt.${since},last_fetched_at.gt.${since}`)
-      .order("created_at")
-      .range(from, from + PAGE - 1);
-    if (error) return; // a passing network problem: try again next time
-    changed.push(...(data as CreatorRow[]).map(creatorFromRow));
-    if (data.length < PAGE) break;
+  const changed: Creator[] = [];
+  try {
+    for (let from = 0; ; from += LOAD_PAGE) {
+      const rows = await fetchSlice(from, LOAD_PAGE, since);
+      changed.push(...rows);
+      if (rows.length < LOAD_PAGE) break;
+    }
+  } catch {
+    return; // a passing network problem: try again next time
   }
   syncedAt = startedAt;
   if (changed.length === 0) return;
@@ -88,41 +85,80 @@ function startSyncing() {
 
 type Loaded = Pick<AppState, "creators" | "settings" | "campaignResults" | "projects">;
 
-/** Creators per request. Each comes with its posts and follower history, so pages stay small enough to answer fast. */
-const LOAD_PAGE = 200;
+/** Creators per request of the light list. */
+const LOAD_PAGE = 500;
 /** Requests at a time: enough to overlap the waiting, few enough that the database doesn't hit its time limit. */
-const LOAD_AT_ONCE = 2;
+const LOAD_AT_ONCE = 3;
+/** Creators per request when loading full posts, which are about ten times heavier. */
+const FULL_PAGE = 25;
+/** The light list needs migration 0023; until it's run, the full rows are loaded as before. */
+let lightMissing = false;
 
-/** One slice of creators; if the database runs out of time on it, the slice is split in two and tried again. */
-async function fetchSlice(from: number, size: number): Promise<CreatorRow[]> {
-  const r = await db()
-    .from("creators")
-    .select(CREATOR_SELECT)
-    .order("id")
-    .range(from, from + size - 1);
-  if (!r.error) return r.data as CreatorRow[];
-  if (size <= 25) throw r.error;
-  const half = Math.ceil(size / 2);
-  return [...(await fetchSlice(from, half)), ...(await fetchSlice(from + half, size - half))];
+/** One request for a slice of creators, light when the database can. */
+async function requestSlice(from: number, size: number, since: string | null): Promise<{ creators: Creator[] } | { error: unknown }> {
+  if (!lightMissing) {
+    const r = await db().rpc("creators_light", { p_from: from, p_size: size, p_since: since });
+    if (!r.error) return { creators: (r.data as LightRow[]).map(creatorFromLight) };
+    if (r.error.code !== "PGRST202") return { error: r.error };
+    lightMissing = true;
+  }
+  let q = db().from("creators").select(CREATOR_SELECT);
+  if (since) q = q.or(`created_at.gt.${since},last_fetched_at.gt.${since}`);
+  const r = await q.order("id").range(from, from + size - 1);
+  return r.error ? { error: r.error } : { creators: (r.data as CreatorRow[]).map(creatorFromRow) };
 }
 
-/** Every creator, a couple of pages at a time. */
+/** One slice of creators; if the database runs out of time on it, the slice is split in two and tried again. */
+async function fetchSlice(from: number, size: number, since: string | null = null): Promise<Creator[]> {
+  const r = await requestSlice(from, size, since);
+  if ("creators" in r) return r.creators;
+  if (size <= 25) throw r.error;
+  const half = Math.ceil(size / 2);
+  return [...(await fetchSlice(from, half, since)), ...(await fetchSlice(from + half, size - half, since))];
+}
+
+/** Every creator, a few pages at a time, until a page comes back short. */
 async function fetchCreators() {
-  const head = await db().from("creators").select("id", { count: "exact", head: true });
-  if (head.error) throw head.error;
-  const starts = Array.from({ length: Math.max(1, Math.ceil((head.count ?? 0) / LOAD_PAGE)) }, (_, i) => i * LOAD_PAGE);
-  const rows: CreatorRow[][] = new Array(starts.length);
+  const pages: Creator[][] = [];
   let next = 0;
+  let done = false;
   const worker = async () => {
-    while (next < starts.length) {
+    while (!done) {
       const i = next++;
-      rows[i] = await fetchSlice(starts[i], LOAD_PAGE);
+      pages[i] = await fetchSlice(i * LOAD_PAGE, LOAD_PAGE);
+      if (pages[i].length < LOAD_PAGE) done = true;
     }
   };
   await Promise.all(Array.from({ length: LOAD_AT_ONCE }, worker));
   // A creator added while loading can shift the pages; keep each one once. The next sync picks up anything missed.
-  const creators = rows.flat().map(creatorFromRow);
-  return [...new Map(creators.map((c) => [c.id, c])).values()];
+  return [...new Map(pages.flat().map((c) => [c.id, c])).values()];
+}
+
+/** Creators whose full posts are wanted, gathered for a moment so a screenful of cards makes one request. */
+let wanted = new Set<string>();
+let wantedLoad: Promise<void> | null = null;
+
+async function loadWanted() {
+  await new Promise((r) => setTimeout(r, 20));
+  const ids = [...wanted];
+  wanted = new Set();
+  wantedLoad = null;
+  const chunks = Array.from({ length: Math.ceil(ids.length / FULL_PAGE) }, (_, i) => ids.slice(i * FULL_PAGE, (i + 1) * FULL_PAGE));
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await db().from("creators").select(CREATOR_SELECT).in("id", chunk);
+      if (error) return; // the numbers are already on screen; covers try again the next time they're shown
+      const full = new Map((data as CreatorRow[]).map((r) => [r.id, creatorFromRow(r)]));
+      const have = new Set(state.creators.map((c) => c.id));
+      set({
+        creators: [
+          // Only the posts are swapped in, so an edit still being saved isn't undone.
+          ...state.creators.map((c) => (full.has(c.id) ? { ...c, posts: full.get(c.id)!.posts } : c)),
+          ...[...full.values()].filter((c) => !have.has(c.id)),
+        ],
+      });
+    }),
+  );
 }
 
 async function loadAll() {
@@ -130,12 +166,13 @@ async function loadAll() {
   const userId = (await db().auth.getSession()).data.session?.user.id ?? null;
   if (!state.ready && userId) {
     const cached = await readCache<Loaded>(userId);
-    if (cached) set({ ...cached, ready: true, stale: true, error: null });
+    if (cached) set({ ...cached, ready: true, creatorsReady: true, stale: true, error: null });
   }
   try {
     syncedAt = new Date().toISOString();
-    const [creators, settings, results, projects] = await Promise.all([
-      fetchCreators(),
+    const creatorsLoad = fetchCreators();
+    creatorsLoad.catch(() => undefined); // if the rest fails first, that's the error shown
+    const [settings, results, projects] = await Promise.all([
       db().from("settings").select("*").eq("id", 1).maybeSingle<SettingsRow>(),
       db().from("campaign_results").select("*").order("logged_at"),
       db().from("projects").select(PROJECT_SELECT).order("created_at"),
@@ -144,16 +181,18 @@ async function loadAll() {
     // Projects need migration 0012; until it's run, the rest of the app still works.
     const projectsMissing = !!projects.error && /project/.test(projects.error.message);
     if (projects.error && !projectsMissing) throw projects.error;
-    const fresh: Loaded = {
-      creators,
+    const rest: Omit<Loaded, "creators"> = {
       settings: settingsFromRow(settings.data),
       campaignResults: ((results.data ?? []) as CampaignResultRow[]).map(campaignResultFromRow),
       projects: projectsMissing ? [] : ((projects.data ?? []) as ProjectRow[]).map(projectFromRow),
     };
-    set({ ready: true, stale: false, ...fresh, error: projectsMissing ? `Projects need a small database update: ${message(projects.error)}` : null });
-    if (userId) void writeCache(userId, fresh);
+    // Projects, settings and Home can open now; the creators follow.
+    set({ ready: true, ...rest, error: projectsMissing ? `Projects need a small database update: ${message(projects.error)}` : null });
+    const creators = await creatorsLoad;
+    set({ creatorsReady: true, stale: false, creators: mergeLight(state.creators, creators) });
+    if (userId) void writeCache<Loaded>(userId, { creators, ...rest });
   } catch (e) {
-    set({ ready: true, stale: false, error: `Couldn't load data: ${message(e)}` });
+    set({ ready: true, creatorsReady: true, stale: false, error: `Couldn't load data: ${message(e)}` });
   }
 }
 
@@ -242,7 +281,7 @@ export const liveBackend: Backend = {
     async setPostExcluded(creatorId, postId, excluded) {
       const creator = state.creators.find((c) => c.id === creatorId);
       const post = creator?.posts.find((p) => p.id === postId);
-      if (!creator || !post) return;
+      if (!creator || !post || isLight(creator)) return;
       set({
         creators: state.creators.map((c) => (c.id === creatorId ? { ...c, posts: c.posts.map((p) => (p.id === postId ? { ...p, excluded } : p)) } : c)),
       });
@@ -251,6 +290,13 @@ export const liveBackend: Backend = {
     upsertCreator(creator) {
       const exists = state.creators.some((c) => c.id === creator.id);
       set({ creators: exists ? state.creators.map((c) => (c.id === creator.id ? creator : c)) : [...state.creators, creator] });
+    },
+    async loadPosts(ids) {
+      const have = new Map(state.creators.map((c) => [c.id, c]));
+      const missing = ids.filter((id) => !have.has(id) || isLight(have.get(id)!));
+      if (missing.length === 0) return;
+      missing.forEach((id) => wanted.add(id));
+      await (wantedLoad ??= loadWanted());
     },
     async removeCreators(ids) {
       if (ids.length === 0) return;

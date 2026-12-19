@@ -1,13 +1,17 @@
 /**
  * A copy of the team's data kept in this browser (IndexedDB), so the app opens instantly on the next visit
- * and then quietly refreshes from the database. Tied to the signed-in person and to this version of the app;
- * cleared on sign-out. Any failure (private window, storage blocked, full) just means no copy.
+ * and then quietly refreshes from the database. Tied to the signed-in person and kept through
+ * updates to the app; cleared on sign-out. Any failure (private window, storage blocked, full) just means no copy.
  */
 const DB = "vern-creators";
 const STORE = "cache";
-const KEY = "app-state";
-/** A new deploy can change the data's shape, so each one starts fresh. */
-export const CACHE_VERSION = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "dev";
+/**
+ * The saved copy stays good through new deploys. Raise this number when the shape of creators, projects, settings or
+ * campaign results changes, so older copies are ignored (tests/light-creators.test.ts reminds you).
+ */
+export const CACHE_VERSION = "2";
+/** Versioned, so an older copy isn't even opened. */
+const KEY = `app-state-${CACHE_VERSION}`;
 
 function open(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -60,9 +64,12 @@ export async function readCache<T>(userId: string): Promise<T | null> {
 
 export function writeCache<T>(userId: string, data: T): Promise<unknown> {
   const c: Cached<T> = { version: CACHE_VERSION, userId, savedAt: Date.now(), data };
-  return run("readwrite", (s) => s.put(c, KEY));
+  return run("readwrite", (s) => {
+    s.clear(); // drops copies from older versions
+    return s.put(c, KEY);
+  });
 }
 
 export function clearCache(): Promise<unknown> {
-  return run("readwrite", (s) => s.delete(KEY));
+  return run("readwrite", (s) => s.clear());
 }

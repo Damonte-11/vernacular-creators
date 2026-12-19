@@ -24,14 +24,22 @@ export function useCreators(): Creator[] {
 let cache: { creators: Creator[]; settings: Settings; results: CampaignResult[]; out: CreatorAnalysis[] } | null = null;
 /** Each creator's analysis, kept while the settings and campaign results stay the same: a change to one creator re-scores only that one. */
 let perCreator = new WeakMap<Creator, CreatorAnalysis>();
-let perFor: { settings: Settings; results: CampaignResult[] } | null = null;
+let perFor: { settings: Settings; results: CampaignResult[]; logged: string } | null = null;
 export function analysesFor(creators: Creator[], settings: Settings, results: CampaignResult[]): CreatorAnalysis[] {
   if (cache && cache.creators === creators && cache.settings === settings && cache.results === results) return cache.out;
-  // Logged campaign reach is blended across creators of the same size, so with any logged, everyone is re-scored.
-  const blended = results.some((r) => r.reach !== null);
-  if (!perFor || perFor.settings !== settings || perFor.results !== results || blended) {
+  // Logged campaign reach is blended across creators of the same size, so when a creator it was logged for changes
+  // size, niche or followers, everyone is re-scored.
+  const withReach = new Set(results.filter((r) => r.reach !== null).map((r) => r.creatorId));
+  const logged = withReach.size
+    ? creators
+        .filter((c) => withReach.has(c.id))
+        .map((c) => `${c.id} ${c.platform} ${c.niche} ${c.followers}`)
+        .sort()
+        .join("|")
+    : "";
+  if (!perFor || perFor.settings !== settings || perFor.results !== results || perFor.logged !== logged) {
     perCreator = new WeakMap();
-    perFor = { settings, results };
+    perFor = { settings, results, logged };
   }
   const out = creators.map((c) => {
     let a = perCreator.get(c);

@@ -7,7 +7,7 @@ describe("database migration", () => {
   it("applies cleanly, twice, and creates usable tables", async () => {
     const db = new PGlite();
     // Supabase has an "authenticated" role; PGlite doesn't.
-    await db.exec("create role authenticated");
+    await db.exec("create role authenticated; create role anon; create role service_role");
     const files = [
       "0001_init.sql",
       "0002_post_exclusions.sql",
@@ -31,6 +31,7 @@ describe("database migration", () => {
       "0020_audience.sql",
       "0021_dialect_purposes.sql",
       "0022_post_duration.sql",
+      "0023_light_creators.sql",
     ];
     const sql = files.map((f) => readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8")).join("\n");
     await db.exec(sql);

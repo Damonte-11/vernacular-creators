@@ -19,7 +19,7 @@ import { NOW, useAnalyses, useAnalysis } from "@/lib/data/creators";
 import { creatorView, similar, viewsOf } from "@/lib/creator-view";
 import { refreshCreator } from "@/lib/data/lookup";
 import { IS_LIVE } from "@/lib/supabase/config";
-import { actions, useAppState, useHydrated } from "@/lib/data/store";
+import { actions, useAppState } from "@/lib/data/store";
 import { formatDate, formatFull, formatNumber, formatPercent, formatRange, timeAgo } from "@/lib/format";
 import { suggestNiches } from "@/lib/niche";
 import { sizeBandLabel } from "@/lib/size-bands";
@@ -28,15 +28,19 @@ import { BandShapes } from "@/components/creators/band";
 import { VBubble } from "@/components/voice";
 import { WatchPanel } from "@/components/creators/watch";
 import { ProfileSkeleton } from "@/components/skeletons";
+import { useFullPosts } from "@/lib/data/use-posts";
+import { isLight, isLightPost } from "@/lib/light-creators";
 
 export default function CreatorProfilePage() {
   const { id } = useParams<{ id: string }>();
-  const analysis = useAnalysis(decodeURIComponent(id));
-  const hydrated = useHydrated();
-
-  const { stale } = useAppState();
-  // Opened from this browser's saved copy: someone just added may only arrive with the fresh data.
-  if (!analysis && (!hydrated || stale)) return <ProfileSkeleton />;
+  const creatorId = decodeURIComponent(id);
+  const analysis = useAnalysis(creatorId);
+  const { ready, creatorsReady, stale } = useAppState();
+  // Ask for just this creator, so their profile opens without waiting for the whole list.
+  useEffect(() => void actions.loadPosts([creatorId]), [creatorId]);
+  // Scored with the team's settings, so those come first. Opened from this browser's saved copy: someone just added
+  // may only arrive with the fresh data.
+  if (!ready || (!analysis && (!creatorsReady || stale))) return <ProfileSkeleton />;
   if (!analysis) {
     return (
       <EmptyState
@@ -56,6 +60,7 @@ export default function CreatorProfilePage() {
 function Profile({ analysis }: { analysis: CreatorAnalysis }) {
   const { creator: c, metrics: m, reach, flags, score } = analysis;
   const { settings } = useAppState();
+  useFullPosts([c]);
   const analyses = useAnalyses();
   const all = useMemo(() => viewsOf(analyses, NOW), [analyses]);
   const v = useMemo(() => creatorView(analysis, NOW), [analysis]);
@@ -322,7 +327,9 @@ function Profile({ analysis }: { analysis: CreatorAnalysis }) {
             ))}
           </div>
         ) : (
-          <p className="text-[13px] text-muted">They don&apos;t tag brands or accounts in their recent captions.</p>
+          <p className="text-[13px] text-muted">
+            {isLight(c) ? "Reading their captions…" : "They don\u2019t tag brands or accounts in their recent captions."}
+          </p>
         )}
         <p className="mt-3 text-xs text-muted">From their recent captions. Dark ones said #ad, sponsored or paid partnership.</p>
       </Sheet>
@@ -497,7 +504,7 @@ function PostGrid({ creatorId, posts, metrics: m }: { creatorId: string; posts: 
                 <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-medium text-ink-2 ring-1 ring-line">{TYPE_LABEL[p.type]}</span>
                 <span className="text-muted">{formatDate(p.postedAt)}</span>
               </div>
-              <p className="mt-2 line-clamp-2 text-sm font-medium">{p.caption || <span className="text-muted">No caption</span>}</p>
+              <p className="mt-2 line-clamp-2 text-sm font-medium">{p.caption || <span className="text-muted">{isLightPost(p) ? "Loading…" : "No caption"}</span>}</p>
               <dl className="mt-2 space-y-0.5 text-xs tabular-nums text-ink-2">
                 <div className="flex justify-between">
                   <dt>Likes</dt>
@@ -529,6 +536,7 @@ function PostGrid({ creatorId, posts, metrics: m }: { creatorId: string; posts: 
                   )}
                   <button
                     className="rounded text-[11px] font-semibold text-muted underline-offset-2 hover:text-ink hover:underline"
+                    disabled={isLightPost(p)}
                     onClick={() => actions.setPostExcluded(creatorId, p.id, !p.excluded)}
                     title={p.excluded ? "Count this post again" : "Leave this post out, e.g. if you know it was a paid ad"}
                   >
