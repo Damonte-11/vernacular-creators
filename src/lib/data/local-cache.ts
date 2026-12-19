@@ -9,7 +9,7 @@ const STORE = "cache";
  * The saved copy stays good through new deploys. Raise this number when the shape of creators, projects, settings or
  * campaign results changes, so older copies are ignored (tests/light-creators.test.ts reminds you).
  */
-export const CACHE_VERSION = "2";
+export const CACHE_VERSION = "3";
 /** Versioned, so an older copy isn't even opened. */
 const KEY = `app-state-${CACHE_VERSION}`;
 

@@ -56,6 +56,10 @@ const PAID = /#ad\b|#sponsored|#partner|paid partnership|#collab|in partnership 
 const viewCache = new WeakMap<CreatorAnalysis[], CreatorView[]>();
 /** One view per analysis, so a list where one creator changed only rebuilds that one. */
 const oneView = new WeakMap<CreatorAnalysis, CreatorView>();
+export const viewFor = (a: CreatorAnalysis) => oneView.get(a);
+/** Keep a view that was worked out ahead, or came from the saved copy. */
+export const rememberView = (v: CreatorView) => void oneView.set(v.a, v);
+
 export function viewsOf(analyses: CreatorAnalysis[], now: number): CreatorView[] {
   let v = viewCache.get(analyses);
   if (!v)

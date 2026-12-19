@@ -1,20 +1,23 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SIZE_BANDS, type SizeBandId } from "@config/size-bands";
 import { Avatar, PostCover, ScoreRing, SideDrawer, Trend } from "@/components/creators/media";
 import { ProfileDrawer } from "@/components/creators/profile-drawer";
 import { cityOptions, nicheOptions } from "@/components/filters";
 import { Icon } from "@/components/icons";
-import { cx, EmptyState } from "@/components/ui";
+import { buttonClass, cx, EmptyState } from "@/components/ui";
 import { viewsOf, sortViews, type CreatorView } from "@/lib/creator-view";
 import { NOW, useAnalyses } from "@/lib/data/creators";
 import { useFullPostsWhenSeen } from "@/lib/data/use-posts";
-import { formatNumber, formatPercent } from "@/lib/format";
+import { formatFull, formatNumber, formatPercent } from "@/lib/format";
 import { PLATFORMS, platformName } from "@/lib/platforms";
 import type { Platform } from "@/lib/types";
 import { BandShapes } from "@/components/creators/band";
 
 const SELECT = "rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-[13px] text-white outline-none focus:border-accent [&>option]:text-ink";
+
+/** Creators drawn at a time: a size can hold thousands. */
+const STEP = 50;
 
 /** The highest Creator Scores, ranked only against creators of the same size. */
 export default function LeaderboardsPage() {
@@ -39,6 +42,11 @@ export default function LeaderboardsPage() {
   const busiest = SIZE_BANDS.reduce<SizeBandId>((best, b) => ((counts.get(b.id) ?? 0) > (counts.get(best) ?? 0) ? b.id : best), SIZE_BANDS[0].id);
   const activeBand = band ?? busiest;
   const rows = useMemo(() => sortViews(activeBand === "all" ? pool : pool.filter((v) => v.band === activeBand), "score"), [pool, activeBand]);
+  // Another size or filter starts again from the top.
+  const listKey = [activeBand, platform, niche, city].join("|");
+  const [more, setMore] = useState({ key: listKey, shown: STEP });
+  const shown = more.key === listKey ? more.shown : STEP;
+  const showMore = () => setMore({ key: listKey, shown: shown + STEP });
   const index = rows.findIndex((x) => x.id === openId);
   const open = openId ? (all.find((x) => x.id === openId) ?? null) : null;
   const bandLabel = activeBand === "all" ? "all sizes" : SIZE_BANDS.find((b) => b.id === activeBand)!.label.toLowerCase();
@@ -118,11 +126,12 @@ export default function LeaderboardsPage() {
           </ol>
           {rows.length > 3 && (
             <ol className="space-y-2" start={4}>
-              {rows.slice(3).map((v, i) => (
+              {rows.slice(3, shown).map((v, i) => (
                 <Row key={v.id} v={v} rank={i + 4} onOpen={() => setOpenId(v.id)} />
               ))}
             </ol>
           )}
+          {rows.length > shown && <ShowMore key={`${listKey}|${shown}`} next={Math.min(STEP, rows.length - shown)} left={rows.length - shown} onMore={showMore} />}
         </>
       )}
 
@@ -148,6 +157,26 @@ export default function LeaderboardsPage() {
         )}
       </SideDrawer>
     </div>
+  );
+}
+
+/** Draws the next creators as the end of the list comes near; also a button, for keyboards. */
+function ShowMore({ next, left, onMore }: { next: number; left: number; onMore: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const go = useRef(onMore);
+  useEffect(() => {
+    go.current = onMore;
+  });
+  useEffect(() => {
+    if (!ref.current) return;
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && go.current(), { rootMargin: "800px 0px" });
+    seen.observe(ref.current);
+    return () => seen.disconnect();
+  }, []);
+  return (
+    <button ref={ref} className={cx(buttonClass.secondary, "mx-auto flex")} onClick={onMore}>
+      Show {next} more of {formatFull(left)}
+    </button>
   );
 }
 

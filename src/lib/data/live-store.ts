@@ -25,7 +25,9 @@ import type { Creator, Project, ProjectPost, Settings } from "../types";
 import { DEFAULT_SETTINGS, upsertCreators } from "./demo-store";
 import type { AppState, Backend } from "./types";
 import { readCache, writeCache } from "./local-cache";
-import { creatorFromLight, isLight, mergeLight, type LightRow } from "../light-creators";
+import { creatorFromLight, isLight, mergeLight, sameData, type LightRow } from "../light-creators";
+import { packCreators, unpackCreators } from "./saved-copy";
+import { finishedView, scoreAhead, startFromSaved } from "./scoring";
 
 const EMPTY: AppState = { ready: false, creatorsReady: false, error: null, creators: [], settings: DEFAULT_SETTINGS, campaignResults: [], projects: [] };
 
@@ -84,6 +86,32 @@ function startSyncing() {
 }
 
 type Loaded = Pick<AppState, "creators" | "settings" | "campaignResults" | "projects">;
+
+/** This browser's saved copy: see saved-copy.ts. */
+interface Saved extends Omit<Loaded, "creators"> {
+  creators: string[];
+  /** The version of the app that worked out the scores: another version may score differently. */
+  build: string;
+}
+const BUILD = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "dev";
+
+/** Show this browser's copy, with its finished scores. */
+async function showSaved(userId: string) {
+  const saved = await readCache<Saved>(userId);
+  if (!saved) return;
+  const { creators: parts, build, ...rest } = saved;
+  const { creators, views } = await unpackCreators(parts);
+  startFromSaved(creators, rest.settings, rest.campaignResults, build === BUILD ? views : []);
+  await scoreAhead(creators, rest.settings, rest.campaignResults);
+  set({ ...rest, creators, ready: true, creatorsReady: true, stale: true, error: null });
+}
+
+async function keepSaved(userId: string, shown: Creator[], fresh: Creator[], rest: Omit<Loaded, "creators">) {
+  // Creators shown with their full posts are saved light like the rest.
+  const light = new Map(fresh.map((c) => [c.id, c]));
+  const creators = shown.map((c) => (isLight(c) || c.posts.length === 0 ? c : light.get(c.id)!));
+  await writeCache<Saved>(userId, { ...rest, creators: await packCreators(creators, finishedView), build: BUILD });
+}
 
 /** Creators per request of the light list. */
 const LOAD_PAGE = 500;
@@ -165,10 +193,11 @@ async function loadAll() {
   // On the first load, show this browser's copy straight away (if there is one) while the database catches up.
   const userId = (await db().auth.getSession()).data.session?.user.id ?? null;
   if (!state.ready && userId) {
-    const cached = await readCache<Loaded>(userId);
-    if (cached) set({ ...cached, ready: true, creatorsReady: true, stale: true, error: null });
+    // A copy that can't be read is the same as no copy.
+    await showSaved(userId).catch(() => undefined);
   }
   try {
+    const began = state;
     syncedAt = new Date().toISOString();
     const creatorsLoad = fetchCreators();
     creatorsLoad.catch(() => undefined); // if the rest fails first, that's the error shown
@@ -186,11 +215,27 @@ async function loadAll() {
       campaignResults: ((results.data ?? []) as CampaignResultRow[]).map(campaignResultFromRow),
       projects: projectsMissing ? [] : ((projects.data ?? []) as ProjectRow[]).map(projectFromRow),
     };
-    // Projects, settings and Home can open now; the creators follow.
-    set({ ready: true, ...rest, error: projectsMissing ? `Projects need a small database update: ${message(projects.error)}` : null });
+    const error = projectsMissing ? `Projects need a small database update: ${message(projects.error)}` : null;
+    // What scores depend on: the same object while nothing changed, and whatever the team changed while this loaded wins.
+    const basis = () => ({
+      settings: state.settings !== began.settings ? state.settings : sameData(state.settings, rest.settings) ? state.settings : rest.settings,
+      campaignResults:
+        state.campaignResults !== began.campaignResults
+          ? state.campaignResults
+          : sameData(state.campaignResults, rest.campaignResults)
+            ? state.campaignResults
+            : rest.campaignResults,
+    });
+    // Projects, settings and Home can open now; the creators follow. With creators already on screen, settings and
+    // results wait for them, so everyone is scored once, not twice.
+    set(state.creatorsReady ? { projects: rest.projects, error } : { ready: true, projects: rest.projects, ...basis(), error });
     const creators = await creatorsLoad;
-    set({ creatorsReady: true, stale: false, creators: mergeLight(state.creators, creators) });
-    if (userId) void writeCache<Loaded>(userId, { creators, ...rest });
+    const using = basis();
+    await scoreAhead(mergeLight(state.creators, creators), using.settings, using.campaignResults);
+    // Merged again: someone may have opened a profile or edited a creator while these were being scored.
+    const shown = mergeLight(state.creators, creators);
+    set({ creatorsReady: true, stale: false, ...basis(), creators: shown });
+    if (userId) void keepSaved(userId, shown, creators, { ...basis(), projects: rest.projects }).catch(() => undefined);
   } catch (e) {
     set({ ready: true, creatorsReady: true, stale: false, error: `Couldn't load data: ${message(e)}` });
   }

@@ -5,7 +5,7 @@ import { isLight } from "@/lib/light-creators";
 /** A stand-in for the database: answers the calls the store makes and remembers them. */
 const COUNT = 1203;
 const id = (i: number) => `c${String(i).padStart(4, "0")}`;
-const base = (i: number) => ({ id: id(i), platform: "tiktok", handle: id(i), name: id(i), bio: "", followers: 1000, tags: [], notes: "", last_fetched_at: "2026-12-01T00:00:00Z" });
+const base = (i: number) => ({ id: id(i), platform: "tiktok", handle: id(i), name: id(i), bio: "", followers: i === 5 ? followers : 1000, tags: [], notes: "", last_fetched_at: "2026-12-01T00:00:00Z" });
 const full = (i: number) => ({
   ...base(i),
   posts: [{ platform_post_id: "77", type: "video", posted_at: "2026-11-01T00:00:00Z", likes: 5, comments: 1, views: 100, url: "https://x/77", caption: "Hello", excluded: false }],
@@ -13,6 +13,7 @@ const full = (i: number) => ({
 });
 const light = (i: number) => ({ c: base(i), p: [["video", Date.UTC(2026, 10, 1) / 1000, 5, 1, 100, null, 0]], s: [] });
 
+let followers: number;
 let calls: string[];
 let hasLight: boolean;
 let releaseCreators: () => void;
@@ -39,9 +40,15 @@ function table(name: string) {
   return q;
 }
 
+let signedIn: boolean;
+let saved: unknown;
+vi.mock("@/lib/data/local-cache", () => ({
+  readCache: async () => structuredClone(saved) ?? null,
+  writeCache: async (_: string, data: unknown) => void (saved = structuredClone(data)),
+}));
 vi.mock("@/lib/supabase/browser", () => ({
   supabaseBrowser: () => ({
-    auth: { getSession: async () => ({ data: { session: null } }) },
+    auth: { getSession: async () => ({ data: { session: signedIn ? { user: { id: "u" } } : null } }) },
     from: table,
     rpc: async (_: string, a: { p_from: number; p_size: number }) => {
       if (!hasLight) return { data: null, error: { code: "PGRST202", message: "not found" } };
@@ -62,6 +69,9 @@ async function start(): Promise<Backend> {
 beforeEach(() => {
   calls = [];
   hasLight = true;
+  signedIn = false;
+  saved = undefined;
+  followers = 1000;
   gate = new Promise((r) => (releaseCreators = r));
 });
 
@@ -92,6 +102,51 @@ describe("live store", () => {
     calls = [];
     await s.actions.loadPosts([id(1)]); // already here
     expect(calls).toEqual([]);
+  });
+
+  it("opens a return visit from the saved copy with its scores, and scores again only what changed", async () => {
+    signedIn = true;
+    releaseCreators();
+    const first = await start();
+    await vi.waitFor(() => expect(saved).toBeTruthy());
+    const scoring = await import("@/lib/data/scoring");
+    const before = first.getSnapshot();
+    const totals = scoring.analysesFor(before.creators, before.settings, before.campaignResults).map((a) => a.score.total);
+
+    followers = 90_000; // one creator grew since
+    gate = new Promise((r) => (releaseCreators = r));
+    const second = await start();
+    await vi.waitFor(() => expect(second.getSnapshot().stale).toBe(true));
+    const analyze = await import("@/lib/analyze");
+    const spy = vi.spyOn(analyze, "analyzeCreator");
+    const { analysesFor } = await import("@/lib/data/scoring");
+    const copy = second.getSnapshot();
+    expect(analysesFor(copy.creators, copy.settings, copy.campaignResults).map((a) => a.score.total)).toEqual(totals);
+    expect(spy).not.toHaveBeenCalled(); // scores came with the copy
+
+    releaseCreators();
+    await vi.waitFor(() => expect(second.getSnapshot().stale).toBe(false));
+    const now = second.getSnapshot();
+    expect(now.settings).toBe(copy.settings); // same data, same object: nothing to score again
+    expect(now.creators.filter((c, i) => c !== copy.creators[i]).map((c) => c.id)).toEqual([id(5)]);
+    spy.mockClear();
+    const fresh = analysesFor(now.creators, now.settings, now.campaignResults);
+    expect(fresh[5].creator.followers).toBe(90_000);
+    expect(spy).not.toHaveBeenCalled(); // scored ahead, before it was shown
+  });
+
+  it("a setting changed while the data loads is kept, and scores follow it", async () => {
+    signedIn = true;
+    releaseCreators();
+    await start();
+    await vi.waitFor(() => expect(saved).toBeTruthy());
+    gate = new Promise((r) => (releaseCreators = r));
+    const s = await start();
+    await vi.waitFor(() => expect(s.getSnapshot().stale).toBe(true));
+    s.actions.updateSettings({ recentPostCount: 7 });
+    releaseCreators();
+    await vi.waitFor(() => expect(s.getSnapshot().stale).toBe(false));
+    expect(s.getSnapshot().settings.recentPostCount).toBe(7);
   });
 
   it("still works before the database update is run", async () => {

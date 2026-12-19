@@ -12,7 +12,7 @@ import { sampleCreators, sampleNow } from "@/sample-data/creators";
 
 const NOW = sampleNow();
 const dir = new URL("../supabase/migrations/", import.meta.url);
-const migration = (f: string) => readFileSync(new URL(f, dir), "utf8");
+const migration = (f: string) => readFileSync(new URL(f, dir), "utf8").replace(/\r\n/g, "\n");
 const db = new PGlite();
 let full: Creator[];
 let light: Creator[];
@@ -116,7 +116,7 @@ it("the saved copy's shape matches its version", () => {
       "post": "caption comments durationSeconds excluded id likes platformPostId postedAt thumbnailUrl type url views",
       "project": "brief chorusType client commentCap createdAt creators documents endDate guarantee id name objective posts report sheetState sheetUrl startDate vertical",
       "settings": "autoLinkFromBio discovery instagramViewsShare minPostAgeHours minPostAgeHoursYoutube recentPostCount refreshIntervalHours weights",
-      "version": "2",
+      "version": "3",
     }
   `);
 });
