@@ -6,7 +6,7 @@
 import type { CreatorView } from "../creator-view";
 import { lightPost, postsFromLight, type LightPost } from "../light-creators";
 import type { Creator, Metrics, Post } from "../types";
-import { inSlices } from "./scoring";
+import { inSlices, LOADING_SLICE_MS } from "./scoring";
 
 /** Creators per part. */
 const PART = 50;
@@ -89,6 +89,6 @@ export async function unpackCreators(parts: string[]): Promise<{ creators: Creat
       creators.push(creator);
       if (view) views.push(view);
     }
-  });
+  }, LOADING_SLICE_MS);
   return { creators, views };
 }

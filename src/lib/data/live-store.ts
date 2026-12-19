@@ -27,7 +27,7 @@ import type { AppState, Backend } from "./types";
 import { readCache, writeCache } from "./local-cache";
 import { creatorFromLight, isLight, mergeLight, sameData, type LightRow } from "../light-creators";
 import { packCreators, unpackCreators } from "./saved-copy";
-import { finishedView, scoreAhead, startFromSaved } from "./scoring";
+import { finishedView, LOADING_SLICE_MS, scoreAhead, startFromSaved } from "./scoring";
 
 const EMPTY: AppState = { ready: false, creatorsReady: false, error: null, creators: [], settings: DEFAULT_SETTINGS, campaignResults: [], projects: [] };
 
@@ -103,7 +103,7 @@ async function showSaved(userId: string) {
   const { creators, views } = await unpackCreators(parts);
   startFromSaved(creators, rest.settings, rest.campaignResults, build === BUILD ? views : []);
   // Only those saved without a score; the rest are measured again once the fresh list is in.
-  await scoreAhead(creators, rest.settings, rest.campaignResults, true);
+  await scoreAhead(creators, rest.settings, rest.campaignResults, { trustCopy: true, slice: LOADING_SLICE_MS });
   set({ ...rest, creators, ready: true, creatorsReady: true, stale: true, error: null });
 }
 
@@ -147,7 +147,7 @@ async function fetchSlice(from: number, size: number, since: string | null = nul
 }
 
 /** Every creator, a few pages at a time, until a page comes back short. */
-async function fetchCreators() {
+async function fetchCreators(onPage: (creators: Creator[]) => void) {
   const pages: Creator[][] = [];
   let next = 0;
   let done = false;
@@ -155,6 +155,7 @@ async function fetchCreators() {
     while (!done) {
       const i = next++;
       pages[i] = await fetchSlice(i * LOAD_PAGE, LOAD_PAGE);
+      onPage(pages[i]);
       if (pages[i].length < LOAD_PAGE) done = true;
     }
   };
@@ -200,7 +201,9 @@ async function loadAll() {
   try {
     const began = state;
     syncedAt = new Date().toISOString();
-    const creatorsLoad = fetchCreators();
+    const arrived: Creator[][] = [];
+    let onPage = (page: Creator[]) => void arrived.push(page);
+    const creatorsLoad = fetchCreators((page) => onPage(page));
     creatorsLoad.catch(() => undefined); // if the rest fails first, that's the error shown
     const [settings, results, projects] = await Promise.all([
       db().from("settings").select("*").eq("id", 1).maybeSingle<SettingsRow>(),
@@ -230,9 +233,16 @@ async function loadAll() {
     // Projects, settings and Home can open now; the creators follow. With creators already on screen, settings and
     // results wait for them, so everyone is scored once, not twice.
     set(state.creatorsReady ? { projects: rest.projects, error } : { ready: true, projects: rest.projects, ...basis(), error });
+    // First visit: score each page while the next ones download. Not with logged reach, which is blended across everyone.
+    const ahead: Promise<void>[] = [];
+    if (!state.creatorsReady && !state.campaignResults.some((r) => r.reach !== null)) {
+      onPage = (page) => void ahead.push(scoreAhead(page, state.settings, state.campaignResults, { slice: LOADING_SLICE_MS }));
+      arrived.forEach(onPage);
+    }
     const creators = await creatorsLoad;
+    await Promise.all(ahead);
     const using = basis();
-    await scoreAhead(mergeLight(state.creators, creators), using.settings, using.campaignResults);
+    await scoreAhead(mergeLight(state.creators, creators), using.settings, using.campaignResults, { slice: state.creatorsReady ? undefined : LOADING_SLICE_MS });
     // Merged again: someone may have opened a profile or edited a creator while these were being scored.
     const shown = mergeLight(state.creators, creators);
     set({ creatorsReady: true, stale: false, ...basis(), creators: shown });

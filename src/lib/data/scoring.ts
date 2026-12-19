@@ -82,7 +82,7 @@ export function startFromSaved(creators: Creator[], settings: Settings, results:
  * visit are skipped; scores from the saved copy are worked out again unless `trustCopy`. Nothing changes on screen
  * until all are done.
  */
-export async function scoreAhead(creators: Creator[], settings: Settings, results: CampaignResult[], trustCopy = false): Promise<void> {
+export async function scoreAhead(creators: Creator[], settings: Settings, results: CampaignResult[], { trustCopy = false, slice = SLICE_MS } = {}): Promise<void> {
   const began = basis;
   const b = basisFor(creators, settings, results);
   const same = sameBasis(began, b);
@@ -90,7 +90,7 @@ export async function scoreAhead(creators: Creator[], settings: Settings, result
   const done: CreatorView[] = [];
   await inSlices(todo, (c) => {
     done.push(creatorView(analyzeCreator(c, settings, NOW, results, creators), NOW));
-  });
+  }, slice);
   if (!sameBasis(basis, b)) {
     // The team changed the settings or results meanwhile: these scores are already out of date.
     if (basis && basis !== began && (basis.settings !== settings || basis.results !== results)) return;
@@ -105,14 +105,16 @@ export async function scoreAhead(creators: Creator[], settings: Settings, result
   last = null;
 }
 
-/** Longest stretch of work before the browser gets a turn. */
+/** Longest stretch of work before the browser gets a turn: short enough that scrolling stays smooth. */
 const SLICE_MS = 12;
+/** While only placeholders are showing: clicks still answer at once, and less time goes on redrawing between slices. */
+export const LOADING_SLICE_MS = 45;
 /** Run through a list without freezing the page. */
-export async function inSlices<T>(items: T[], each: (item: T) => void): Promise<void> {
+export async function inSlices<T>(items: T[], each: (item: T) => void, slice = SLICE_MS): Promise<void> {
   let began = performance.now();
   for (const item of items) {
     each(item);
-    if (performance.now() - began < SLICE_MS) continue;
+    if (performance.now() - began < slice) continue;
     await breathe();
     began = performance.now();
   }
