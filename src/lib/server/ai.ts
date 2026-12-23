@@ -35,7 +35,7 @@ export async function askAI<T extends z.ZodType>(
   try {
     client ??= new Anthropic();
     const response = await client.beta.messages.parse({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -44,6 +44,8 @@ export async function askAI<T extends z.ZodType>(
       messages: [{ role: "user", content: prompt }],
     });
     if (response.stop_reason === "refusal") return null;
+    // Opus 5.6 can stop with an answer that doesn't fit the schema; the installed SDK's types don't list that reason yet.
+    if ((response.stop_reason as string) === "schema_enforcement_failed") return null;
     return (response.parsed_output as z.infer<T> | null) ?? null;
   } catch (e) {
     console.warn("AI call failed", e instanceof Error ? e.message : e);

@@ -13,7 +13,7 @@ import { askGemini, geminiKey, geminiModel, type GeminiSchema } from "./gemini";
 import { COLUMN_ROLES, guessLayout, type SheetLayout, type SheetRow } from "../sheet-sync";
 import type { Creator } from "../types";
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-opus-5-6";
 /** Rows sent to Claude in one request when matching. */
 const MATCH_BATCH = 60;
 
@@ -56,6 +56,8 @@ async function ask<T extends z.ZodType>(schema: T, prompt: string, geminiSchema:
       messages: [{ role: "user", content: prompt }],
     });
     if (response.stop_reason === "refusal") return null;
+    // Opus 5.6 can stop with an answer that doesn't fit the schema; the installed SDK's types don't list that reason yet.
+    if ((response.stop_reason as string) === "schema_enforcement_failed") return null;
     return (response.parsed_output as z.infer<T> | null) ?? null;
   } catch (e) {
     console.warn("Sheet agent AI call failed", e instanceof Error ? e.message : e);
